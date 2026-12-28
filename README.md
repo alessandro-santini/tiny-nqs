@@ -52,6 +52,9 @@ print(result["energy"] / L)  # also "error", "zz" (L x L) and "x"
   step; use `"sr"` only for small models such as the RBM.
 - **Solver**: `solver="cholesky"` is fast and gives NaN when the matrix is not
   positive definite; `solver="pinv_smooth"` is slower and always finite.
+- **Regularization**: `diag_shift` is the constant added to the diagonal before
+  the solve. It is a number or a schedule, for example
+  `optax.exponential_decay(1e-2, 75, 1e-2, end_value=1e-4)`.
 - **Precision**: importing `tiny_nqs` switches JAX to float64.
 
 ## Example

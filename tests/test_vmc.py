@@ -2,6 +2,7 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 import numpy as np
+import optax
 import pytest
 from exact import free_fermion_reference
 from jax.flatten_util import ravel_pytree
@@ -60,3 +61,16 @@ def test_run_reaches_the_free_fermion_ground_state(name, mode, solver, tolerance
     assert result["energy"] == pytest.approx(energy, rel=tolerance)
     np.testing.assert_allclose(result["zz"], zz, atol=0.08)
     assert result["x"] == pytest.approx(x, abs=0.05)
+
+
+def test_run_accepts_a_schedule_for_the_diagonal_shift():
+    k_model, k_run, k_measure = jax.random.split(jax.random.key(0), 3)
+    schedule = optax.exponential_decay(1e-2, transition_steps=200, decay_rate=1e-2)
+    model, sigmas, history = run(
+        RBM(L, key=k_model), k_run, L=L, J=J, h=h, n_chains=256, n_steps=200, diag_shift=schedule
+    )
+    assert np.all(np.isfinite(history["energy"]))
+
+    result = measure(model, sigmas, k_measure, J=J, h=h)
+    energy, _, _ = free_fermion_reference(L, J, h)
+    assert result["energy"] == pytest.approx(energy, rel=1e-3)

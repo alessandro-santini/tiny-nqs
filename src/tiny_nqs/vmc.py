@@ -84,6 +84,8 @@ def run(
     Returns the trained model, the final chains and the history: a dict of arrays
     of length n_steps with the keys "energy", "error", "variance", "acceptance".
     The learning rate follows a cosine decay from `learning_rate` to zero.
+    `diag_shift` is a number or a schedule, a function of the step such as
+    `optax.exponential_decay(1e-2, n_steps, 1e-2)`.
     """
     optimizer = optax.sgd(optax.cosine_decay_schedule(learning_rate, n_steps))
     opt_state = optimizer.init(eqx.filter(model, eqx.is_inexact_array))
@@ -92,10 +94,11 @@ def run(
 
     history = []
     for step, k in enumerate(jax.random.split(key, n_steps)):
+        shift = diag_shift(step) if callable(diag_shift) else diag_shift
         model, sigmas, opt_state, stats = vmc_step(
             model, sigmas, opt_state, k,
             optimizer=optimizer, J=J, h=h, n_sweeps=n_sweeps,
-            mode=mode, solver=solver, diag_shift=diag_shift,
+            mode=mode, solver=solver, diag_shift=jnp.asarray(shift),  # an array is not recompiled
         )  # fmt: skip
         history.append(stats)
         if log_every and step % log_every == 0:

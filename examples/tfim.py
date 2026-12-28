@@ -13,6 +13,7 @@ from pathlib import Path
 import jax
 import matplotlib.pyplot as plt
 import numpy as np
+import optax
 from freefermions import CorrelationFunctions, XYHamiltonian, ground_state_energy_and_parity
 
 from tiny_nqs import RBM, ViT, measure, run
@@ -42,9 +43,14 @@ def main():
     for h, color in zip((0.5, 1.0, 2.0), ("C0", "C1", "C2"), strict=True):
         k_model, k_run, k_measure = jax.random.split(jax.random.key(0), 3)
         model = (ViT if args.model == "vit" else RBM)(args.L, key=k_model)
-        model, sigmas, _ = run(
-            model, k_run, L=args.L, J=J, h=h, n_chains=args.n_chains, n_steps=args.n_steps
+        # the regularization of the SR solve decays from 1e-2 to 1e-4 in the first quarter of the run
+        diag_shift = optax.exponential_decay(
+            1e-2, transition_steps=args.n_steps // 4, decay_rate=1e-2, end_value=1e-4
         )
+        model, sigmas, _ = run(
+            model, k_run, L=args.L, J=J, h=h,
+            n_chains=args.n_chains, n_steps=args.n_steps, diag_shift=diag_shift,
+        )  # fmt: skip
         result = measure(model, sigmas, k_measure, J=J, h=h)
         energy, zz, x = exact(args.L, h)
         error = abs(result["energy"] - energy) / abs(energy)
