@@ -1,0 +1,128 @@
+"""Variational Monte Carlo: one optimization step, the training loop, and measurements."""
+
+import equinox as eqx
+import jax
+import jax.numpy as jnp
+import numpy as np
+import optax
+from jax.flatten_util import ravel_pytree
+
+from .hamiltonian import local_energy, x_magnetization, zz_correlations
+from .sampler import random_spins, sample
+from .sr import sr_update
+
+
+def log_derivatives(model, sigmas):
+    """O[s, k] = d log psi(sigma_s) / d theta_k, shape (n_samples, P), complex.
+
+    theta is the flattened vector of the real parameters of the model. Also
+    returns the function that maps such a vector back to the parameter pytree.
+    """
+    params, static = eqx.partition(model, eqx.is_inexact_array)
+    theta, unravel = ravel_pytree(params)
+
+    def log_psi(theta, sigma):
+        return eqx.combine(unravel(theta), static)(sigma)
+
+    grad_re = jax.vmap(jax.grad(lambda t, s: log_psi(t, s).real), (None, 0))
+    grad_im = jax.vmap(jax.grad(lambda t, s: log_psi(t, s).imag), (None, 0))
+    return grad_re(theta, sigmas) + 1j * grad_im(theta, sigmas), unravel
+
+
+@eqx.filter_jit
+def vmc_step(
+    model,
+    sigmas,
+    opt_state,
+    key,
+    *,
+    optimizer,
+    J,
+    h,
+    n_sweeps=1,
+    mode="ntk",
+    solver="cholesky",
+    diag_shift=1e-4,
+):
+    """Sample, estimate the energy and update the parameters once.
+
+    Returns the new model, chains and optimizer state, and a dict of statistics.
+    """
+    sigmas, acceptance = sample(model, sigmas, key, n_sweeps)
+    E = jax.vmap(lambda sigma: local_energy(model, sigma, J, h))(sigmas)
+    O, unravel = log_derivatives(model, sigmas)
+    dtheta = sr_update(O, E, mode=mode, solver=solver, diag_shift=diag_shift)
+    updates, opt_state = optimizer.update(unravel(dtheta), opt_state)
+    model = eqx.apply_updates(model, updates)
+    stats = {
+        "energy": jnp.mean(E).real,
+        "error": jnp.std(E.real) / jnp.sqrt(E.shape[0]),
+        "variance": jnp.var(E),
+        "acceptance": acceptance,
+    }
+    return model, sigmas, opt_state, stats
+
+
+def run(
+    model,
+    key,
+    *,
+    L,
+    J,
+    h,
+    n_chains=1024,
+    n_steps=300,
+    n_sweeps=1,
+    learning_rate=0.03,
+    mode="ntk",
+    solver="cholesky",
+    diag_shift=1e-4,
+    log_every=0,
+):
+    """Optimize `model` towards the ground state.
+
+    Returns the trained model, the final chains and the history: a dict of arrays
+    of length n_steps with the keys "energy", "error", "variance", "acceptance".
+    The learning rate follows a cosine decay from `learning_rate` to zero.
+    """
+    optimizer = optax.sgd(optax.cosine_decay_schedule(learning_rate, n_steps))
+    opt_state = optimizer.init(eqx.filter(model, eqx.is_inexact_array))
+    key, k_init, k_thermalize = jax.random.split(key, 3)
+    sigmas, _ = eqx.filter_jit(sample)(model, random_spins(k_init, n_chains, L), k_thermalize, 10)
+
+    history = []
+    for step, k in enumerate(jax.random.split(key, n_steps)):
+        model, sigmas, opt_state, stats = vmc_step(
+            model, sigmas, opt_state, k,
+            optimizer=optimizer, J=J, h=h, n_sweeps=n_sweeps,
+            mode=mode, solver=solver, diag_shift=diag_shift,
+        )  # fmt: skip
+        history.append(stats)
+        if log_every and step % log_every == 0:
+            print(f"step {step:4d}  E = {stats['energy']:.6f} ± {stats['error']:.6f}")
+    return model, sigmas, {k: np.array([s[k] for s in history]) for k in history[0]}
+
+
+@eqx.filter_jit
+def _measure_batch(model, sigmas, key, J, h, n_sweeps):
+    sigmas, _ = sample(model, sigmas, key, n_sweeps)
+    E = jax.vmap(lambda sigma: local_energy(model, sigma, J, h))(sigmas)
+    return sigmas, jnp.mean(E).real, zz_correlations(sigmas), x_magnetization(model, sigmas)
+
+
+def measure(model, sigmas, key, *, J, h, n_batches=20, n_sweeps=2):
+    """Energy, <Z_i Z_j> and <X> of a trained model, averaged over n_batches batches.
+
+    Each batch advances the chains by n_sweeps sweeps. Returns a dict with
+    "energy", "error" (standard error over batches), "zz" (L, L) and "x".
+    """
+    energies, zz, x = [], [], []
+    for k in jax.random.split(key, n_batches):
+        sigmas, e, c, m = _measure_batch(model, sigmas, k, J, h, n_sweeps)
+        energies.append(e), zz.append(c), x.append(m)
+    return {
+        "energy": float(np.mean(energies)),
+        "error": float(np.std(energies) / np.sqrt(n_batches)),
+        "zz": np.mean(zz, axis=0),
+        "x": float(np.mean(x)),
+    }

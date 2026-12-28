@@ -1,0 +1,62 @@
+import equinox as eqx
+import jax
+import jax.numpy as jnp
+import numpy as np
+import pytest
+from exact import free_fermion_reference
+from jax.flatten_util import ravel_pytree
+
+from tiny_nqs.model import RBM, ViT
+from tiny_nqs.sampler import random_spins
+from tiny_nqs.vmc import log_derivatives, measure, run
+
+L, J, h = 6, 1.0, 1.0
+
+
+def make(name, key):
+    return RBM(L, key=key) if name == "rbm" else ViT(L, key=key)
+
+
+@pytest.mark.parametrize("name", ["rbm", "vit"])
+def test_log_derivatives_match_finite_differences(name):
+    model = make(name, jax.random.key(6))
+    sigmas = random_spins(jax.random.key(7), 3, L)
+    O, unravel = log_derivatives(model, sigmas)
+
+    params, static = eqx.partition(model, eqx.is_inexact_array)
+    theta, _ = ravel_pytree(params)
+    assert O.shape == (3, theta.size)
+
+    def log_psi(t):
+        return jax.vmap(eqx.combine(unravel(t), static))(sigmas)
+
+    direction = jax.random.normal(jax.random.key(8), theta.shape)
+    eps = 1e-6
+    numeric = (log_psi(theta + eps * direction) - log_psi(theta - eps * direction)) / (2 * eps)
+    assert jnp.allclose(O @ direction, numeric, rtol=1e-5, atol=1e-7)
+
+
+@pytest.mark.parametrize(
+    "name, mode, solver, tolerance",
+    [
+        ("rbm", "ntk", "cholesky", 1e-3),
+        ("rbm", "sr", "pinv_smooth", 1e-3),
+        ("vit", "ntk", "cholesky", 5e-3),
+    ],
+)
+def test_run_reaches_the_free_fermion_ground_state(name, mode, solver, tolerance):
+    k_model, k_run, k_measure = jax.random.split(jax.random.key(0), 3)
+    model, sigmas, history = run(
+        make(name, k_model), k_run, L=L, J=J, h=h,
+        n_chains=256, n_steps=200, mode=mode, solver=solver,
+    )  # fmt: skip
+    assert set(history) == {"energy", "error", "variance", "acceptance"}
+    assert history["energy"].shape == (200,)
+    assert np.all(np.isfinite(history["energy"]))
+    assert sigmas.shape == (256, L)
+
+    result = measure(model, sigmas, k_measure, J=J, h=h)
+    energy, zz, x = free_fermion_reference(L, J, h)
+    assert result["energy"] == pytest.approx(energy, rel=tolerance)
+    np.testing.assert_allclose(result["zz"], zz, atol=0.08)
+    assert result["x"] == pytest.approx(x, abs=0.05)
