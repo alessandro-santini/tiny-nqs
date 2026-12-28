@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.0 - 2026-12-28
+
+### Added
+
+- `ViT` and `RBM` wave functions with complex output and real parameters.
+- Single-spin-flip Metropolis sampling on parallel chains.
+- Local energy, `<Z_i Z_j>` and `<X>` of the periodic transverse-field Ising chain.
+- Stochastic reconfiguration in parameter space (`mode="sr"`) and in sample space
+  (`mode="ntk"`), with `cholesky` and `pinv_smooth` solvers.
+- `run` and `measure`, and an example that compares with the exact free-fermion
+  solution from `freefermions`.

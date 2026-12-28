@@ -1,0 +1,31 @@
+[project]
+name = "tiny-nqs"
+version = "0.1.0"
+description = "A minimal neural quantum state in JAX: transformer or RBM, Metropolis sampling, stochastic reconfiguration"
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Alessandro Santini" }]
+requires-python = ">=3.12"
+dependencies = ["equinox", "jax", "optax"]
+
+[dependency-groups]
+dev = ["freefermions", "pre-commit", "pytest", "ruff"]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "C4", "RUF"]
+ignore = [
+    "E501",  # line length is handled by the formatter
+    "E741",  # O is the natural name for the log-derivatives
+    "RUF001", "RUF002", "RUF003",  # Greek letters are intended
+]
