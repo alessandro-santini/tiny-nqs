@@ -12,7 +12,7 @@ L = 4
 
 def models():
     key = jax.random.key(4)
-    return [RBM(L, key=key, scale=0.5), ViT(L, key=key, scale=0.05)]
+    return [RBM(L, key=key, scale=0.5), ViT(L, key=key)]
 
 
 def test_random_spins_are_plus_or_minus_one():

@@ -12,7 +12,7 @@ L, J, h = 6, 1.0, 0.7
 
 def models():
     key = jax.random.key(1)
-    return [RBM(L, key=key, scale=0.3), ViT(L, key=key, scale=0.05)]
+    return [RBM(L, key=key, scale=0.3), ViT(L, key=key)]
 
 
 @pytest.mark.parametrize("model", models(), ids=["rbm", "vit"])

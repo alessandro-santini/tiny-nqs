@@ -2,8 +2,9 @@
 
 Both map one spin configuration `sigma` of shape (L,), with entries +1 or -1, to
 the complex number log psi(sigma). Batches are handled by the caller with
-`jax.vmap`. All parameters are real: a complex weight is stored as an array whose
-leading axis holds its real and imaginary parts.
+`jax.vmap`. All parameters are real. The RBM stores a complex weight as an array
+whose leading axis holds its real and imaginary parts; the ViT builds the real
+and imaginary parts of its output from two real projections.
 """
 
 import equinox as eqx
@@ -63,33 +64,43 @@ class Block(eqx.Module):
 
 
 class ViT(eqx.Module):
-    """Vision transformer on patches of spins, with a complex log-cosh output layer."""
+    """Vision transformer on patches of spins, with a complex log-cosh output layer.
+
+    The output head sums the patches, normalizes the sum, and projects it twice:
+    the two projections, each normalized, are the real and imaginary parts of
+    the arguments of log cosh.
+    """
 
     patch_size: int
     embed: eqx.nn.Linear
     positions: jax.Array  # (L / patch_size, d_model)
     blocks: list[Block]
     norm: eqx.nn.LayerNorm
-    head_W: jax.Array  # (2, n_hidden, d_model)
-    head_b: jax.Array  # (2, n_hidden)
+    head_re: eqx.nn.Linear
+    head_im: eqx.nn.Linear
+    norm_re: eqx.nn.LayerNorm
+    norm_im: eqx.nn.LayerNorm
 
-    def __init__(
-        self, L, *, key, patch_size=2, d_model=16, n_heads=2, n_layers=2, n_hidden=16, scale=0.01
-    ):
+    def __init__(self, L, *, key, patch_size=2, d_model=16, n_heads=2, n_layers=2, n_hidden=16):
         if L % patch_size:
             raise ValueError(f"L = {L} is not a multiple of patch_size = {patch_size}")
-        k_embed, k_pos, k_W, k_b, *k_blocks = jax.random.split(key, 4 + n_layers)
+        k_embed, k_pos, k_re, k_im, *k_blocks = jax.random.split(key, 4 + n_layers)
         self.patch_size = patch_size
         self.embed = eqx.nn.Linear(patch_size, d_model, key=k_embed)
-        self.positions = scale * jax.random.normal(k_pos, (L // patch_size, d_model))
+        self.positions = 0.01 * jax.random.normal(k_pos, (L // patch_size, d_model))
         self.blocks = [Block(d_model, n_heads, key=k) for k in k_blocks]
         self.norm = eqx.nn.LayerNorm(d_model)
-        self.head_W = scale * jax.random.normal(k_W, (2, n_hidden, d_model))
-        self.head_b = scale * jax.random.normal(k_b, (2, n_hidden))
+        self.head_re = eqx.nn.Linear(d_model, n_hidden, key=k_re)
+        self.head_im = eqx.nn.Linear(d_model, n_hidden, key=k_im)
+        self.norm_re = eqx.nn.LayerNorm(n_hidden)
+        # start with small phases: the imaginary parts are 0.01 times a normalized vector
+        norm_im = eqx.nn.LayerNorm(n_hidden)
+        self.norm_im = eqx.tree_at(lambda n: n.weight, norm_im, 0.01 * norm_im.weight)
 
     def __call__(self, sigma):
         x = jax.vmap(self.embed)(sigma.reshape(-1, self.patch_size)) + self.positions
         for block in self.blocks:
             x = block(x)
-        z = jnp.sum(jax.vmap(self.norm)(x), axis=0)
-        return jnp.sum(log_cosh(_complex(self.head_W) @ z + _complex(self.head_b)))
+        z = self.norm(jnp.sum(x, axis=0))
+        out = self.norm_re(self.head_re(z)) + 1j * self.norm_im(self.head_im(z))
+        return jnp.sum(log_cosh(out))
