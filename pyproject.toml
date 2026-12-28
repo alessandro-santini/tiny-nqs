@@ -10,6 +10,7 @@ dependencies = ["equinox", "jax", "optax"]
 
 [dependency-groups]
 dev = ["freefermions", "pre-commit", "pytest", "ruff"]
+examples = ["ipykernel", "nbconvert"]  # to run and re-execute the notebook
 
 [build-system]
 requires = ["setuptools>=77"]

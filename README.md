@@ -62,6 +62,15 @@ uv run python examples/tfim.py --model rbm
 It prints the energy next to the exact value at h = 0.5, 1 and 2, and writes the
 correlations to `examples/tfim.png`.
 
+`examples/tfim.ipynb` is a notebook that follows one optimization at the critical
+point step by step: the convergence of the energy, the correlations, and the
+two forms of the update. To run it again:
+
+```bash
+uv sync --group examples
+uv run jupyter nbconvert --to notebook --execute --inplace examples/tfim.ipynb
+```
+
 ## Development
 
 ```bash

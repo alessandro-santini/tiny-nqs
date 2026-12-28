@@ -9,5 +9,5 @@
 - Local energy, `<Z_i Z_j>` and `<X>` of the periodic transverse-field Ising chain.
 - Stochastic reconfiguration in parameter space (`mode="sr"`) and in sample space
   (`mode="ntk"`), with `cholesky` and `pinv_smooth` solvers.
-- `run` and `measure`, and an example that compares with the exact free-fermion
-  solution from `freefermions`.
+- `run` and `measure`, and an example script and notebook that compare with the
+  exact free-fermion solution from `freefermions`.
