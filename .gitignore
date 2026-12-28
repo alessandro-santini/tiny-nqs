@@ -9,3 +9,6 @@ dist/
 
 # written by the examples
 examples/*.png
+
+# local planning notes
+docs/superpowers/
