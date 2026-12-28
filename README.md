@@ -9,7 +9,8 @@ the exact free-fermion solution from
   lattices are built in.
 - **Wave functions**: a vision transformer with a complex log-cosh output layer,
   and a complex RBM.
-- **Sampling**: single-spin-flip Metropolis on parallel chains.
+- **Sampling**: Metropolis on parallel chains, flipping single spins or exchanging
+  the two spins of a bond.
 - **Optimization**: stochastic reconfiguration, solved in parameter space or in
   sample space (the neural tangent kernel), with a Cholesky or a smoothed
   pseudo-inverse solver.
@@ -102,9 +103,21 @@ ising_square = spin_model(square(4, 4), Jz=-1.0, hx=-3.0)  # with ViT((4, 4), ke
 `run` and `measure` take any function `local_energy(model, sigma)`, so a model
 outside this family only needs its own local energy.
 
-The sampler flips one spin at a time. That suits models with a transverse field;
-a model that conserves the magnetization or the parity, such as the Heisenberg
-model, needs moves that flip pairs of spins, which are not included.
+The sampler flips one spin at a time, which suits models with a transverse field.
+A model that conserves the magnetization, such as the Heisenberg model, needs
+moves that conserve it too: with `exchange=bonds` the sampler exchanges the two
+spins of a random bond, and the chains start from zero magnetization.
+
+```python
+bonds = chain(8)
+# the Heisenberg antiferromagnet with one sublattice rotated: its ground state is positive
+heisenberg = spin_model(bonds, Jx=-1.0, Jy=-1.0, Jz=1.0)
+model, sigmas, history = run(model, heisenberg, key, L=8, exchange=bonds)
+result = measure(model, heisenberg, sigmas, key, exchange=bonds)
+```
+
+Models that conserve only the parity, with different XX and YY couplings and no
+X field, are not covered: they need moves that flip two equal spins.
 
 ## Example
 

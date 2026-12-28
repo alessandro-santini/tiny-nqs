@@ -39,6 +39,7 @@ def vmc_step(
     optimizer,
     local_energy,
     n_sweeps=1,
+    exchange=None,
     mode="ntk",
     solver="cholesky",
     diag_shift=1e-4,
@@ -47,7 +48,7 @@ def vmc_step(
 
     `local_energy(model, sigma)` defines the Hamiltonian, see `spin_model`. Returns the new model, chains and optimizer state, and a dict of statistics.
     """
-    sigmas, acceptance = sample(model, sigmas, key, n_sweeps)
+    sigmas, acceptance = sample(model, sigmas, key, n_sweeps, exchange)
     E = jax.vmap(lambda sigma: local_energy(model, sigma))(sigmas)
     O, unravel = log_derivatives(model, sigmas)
     dtheta = sr_update(O, E, mode=mode, solver=solver, diag_shift=diag_shift)
@@ -71,6 +72,7 @@ def run(
     n_chains=1024,
     n_steps=300,
     n_sweeps=1,
+    exchange=None,
     learning_rate=0.03,
     mode="ntk",
     solver="cholesky",
@@ -83,20 +85,23 @@ def run(
     Returns the trained model, the final chains and the history: a dict of arrays
     of length n_steps with the keys "energy", "error", "variance", "acceptance".
     The learning rate follows a cosine decay from `learning_rate` to zero.
+    The sampler flips single spins; with `exchange`, an array of bonds, it exchanges
+    the spins of a bond and starts from zero magnetization (see `sweep`).
     `diag_shift` is a number or a schedule, a function of the step such as
     `optax.exponential_decay(1e-2, n_steps, 1e-5)`.
     """
     optimizer = optax.sgd(optax.cosine_decay_schedule(learning_rate, n_steps))
     opt_state = optimizer.init(eqx.filter(model, eqx.is_inexact_array))
     key, k_init, k_thermalize = jax.random.split(key, 3)
-    sigmas, _ = eqx.filter_jit(sample)(model, random_spins(k_init, n_chains, L), k_thermalize, 10)
+    sigmas = random_spins(k_init, n_chains, L, zero_magnetization=exchange is not None)
+    sigmas, _ = eqx.filter_jit(sample)(model, sigmas, k_thermalize, 10, exchange)
 
     history = []
     for step, k in enumerate(jax.random.split(key, n_steps)):
         shift = diag_shift(step) if callable(diag_shift) else diag_shift
         model, sigmas, opt_state, stats = vmc_step(
             model, sigmas, opt_state, k,
-            optimizer=optimizer, local_energy=local_energy, n_sweeps=n_sweeps,
+            optimizer=optimizer, local_energy=local_energy, n_sweeps=n_sweeps, exchange=exchange,
             mode=mode, solver=solver, diag_shift=jnp.asarray(shift),  # an array is not recompiled
         )  # fmt: skip
         history.append(stats)
@@ -106,13 +111,13 @@ def run(
 
 
 @eqx.filter_jit
-def _measure_batch(model, local_energy, sigmas, key, n_sweeps):
-    sigmas, _ = sample(model, sigmas, key, n_sweeps)
+def _measure_batch(model, local_energy, sigmas, key, n_sweeps, exchange):
+    sigmas, _ = sample(model, sigmas, key, n_sweeps, exchange)
     E = jax.vmap(lambda sigma: local_energy(model, sigma))(sigmas)
     return sigmas, jnp.mean(E).real, zz_correlations(sigmas), x_magnetization(model, sigmas)
 
 
-def measure(model, local_energy, sigmas, key, *, n_batches=20, n_sweeps=2):
+def measure(model, local_energy, sigmas, key, *, n_batches=20, n_sweeps=2, exchange=None):
     """Energy, <Z_i Z_j> and <X> of a trained model, averaged over n_batches batches.
 
     Each batch advances the chains by n_sweeps sweeps. Returns a dict with
@@ -120,7 +125,7 @@ def measure(model, local_energy, sigmas, key, *, n_batches=20, n_sweeps=2):
     """
     energies, zz, x = [], [], []
     for k in jax.random.split(key, n_batches):
-        sigmas, e, c, m = _measure_batch(model, local_energy, sigmas, k, n_sweeps)
+        sigmas, e, c, m = _measure_batch(model, local_energy, sigmas, k, n_sweeps, exchange)
         energies.append(e), zz.append(c), x.append(m)
     return {
         "energy": float(np.mean(energies)),

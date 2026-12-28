@@ -89,3 +89,20 @@ def test_run_reaches_the_ground_state_of_the_ising_square_lattice():
     result = measure(model, local_energy, sigmas, k_measure)
     energy = np.linalg.eigvalsh(spin_matrix(9, bonds, **couplings))[0]
     assert result["energy"] == pytest.approx(energy, rel=1e-3)
+
+
+def test_run_with_exchange_moves_reaches_the_heisenberg_ground_state():
+    # H = sum (-XX - YY + ZZ): the antiferromagnetic Heisenberg chain after a rotation of
+    # one sublattice, which makes the ground state positive. It conserves the magnetization.
+    bonds, couplings = chain(L), {"Jx": -1.0, "Jy": -1.0, "Jz": 1.0}
+    local_energy = spin_model(bonds, **couplings)
+    k_model, k_run, k_measure = jax.random.split(jax.random.key(0), 3)
+    model, sigmas, history = run(
+        RBM(L, key=k_model), local_energy, k_run, L=L, n_chains=256, n_steps=200, exchange=bonds
+    )
+    assert np.all(np.isfinite(history["energy"]))
+    assert np.all(np.asarray(sigmas).sum(axis=1) == 0.0)
+
+    result = measure(model, local_energy, sigmas, k_measure, exchange=bonds)
+    energy = np.linalg.eigvalsh(spin_matrix(L, bonds, **couplings))[0]
+    assert result["energy"] == pytest.approx(energy, rel=1e-3)

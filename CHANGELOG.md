@@ -6,7 +6,8 @@
 
 - `ViT` and `RBM` wave functions with complex output and real parameters.
 - `ViT((Lx, Ly), ...)` cuts a square lattice into square patches.
-- Single-spin-flip Metropolis sampling on parallel chains.
+- Metropolis sampling on parallel chains, with single-spin flips or exchanges of
+  the two spins of a bond (`exchange=bonds`), which conserve the magnetization.
 - `spin_model`: the local energy of two-body spin models (XX, YY and ZZ couplings,
   X and Z fields) on any set of bonds, with `chain` and `square` lattices, and
   the `<Z_i Z_j>` and `<X>` estimators.

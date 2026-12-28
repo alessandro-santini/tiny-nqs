@@ -6,7 +6,7 @@ sampling and stochastic reconfiguration.
 
 Modules:
 - model: ViT and RBM wave functions
-- sampler: single-spin-flip Metropolis
+- sampler: Metropolis with single-spin flips or exchanges
 - hamiltonian: local energy of two-body spin models on any lattice, and observables
 - sr: stochastic reconfiguration in parameter space and in sample space (NTK)
 - vmc: the optimization step, the training loop and measurements
