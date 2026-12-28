@@ -5,6 +5,7 @@ import numpy as np
 import optax
 import pytest
 from exact import free_fermion_reference
+from helpers import open_gates
 from jax.flatten_util import ravel_pytree
 
 from tiny_nqs.model import RBM, ViT
@@ -21,6 +22,8 @@ def make(name, key):
 @pytest.mark.parametrize("name", ["rbm", "vit"])
 def test_log_derivatives_match_finite_differences(name):
     model = make(name, jax.random.key(6))
+    if name == "vit":
+        model = open_gates(model)  # otherwise the derivatives inside the blocks vanish
     sigmas = random_spins(jax.random.key(7), 3, L)
     O, unravel = log_derivatives(model, sigmas)
 

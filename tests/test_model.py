@@ -3,7 +3,7 @@ import jax
 import jax.numpy as jnp
 import pytest
 
-from tiny_nqs.model import RBM, ViT, log_cosh
+from tiny_nqs.model import RBM, Block, ViT, log_cosh
 
 L = 8
 
@@ -44,3 +44,19 @@ def test_all_parameters_are_real_float64(model):
 def test_vit_rejects_a_length_that_is_not_a_multiple_of_the_patch_size():
     with pytest.raises(ValueError, match="multiple"):
         ViT(7, key=jax.random.key(0), patch_size=2)
+
+
+def test_encoder_block_starts_as_the_identity():
+    block = Block(16, 2, key=jax.random.key(0))
+    x = jax.random.normal(jax.random.key(1), (4, 16))
+    assert jnp.array_equal(block(x), x)
+
+
+def test_opening_the_gates_switches_the_block_on():
+    block = Block(16, 2, key=jax.random.key(0))
+    x = jax.random.normal(jax.random.key(1), (4, 16))
+    ones = jnp.ones(16)
+    attention_only = eqx.tree_at(lambda b: b.gate1, block, ones)
+    both = eqx.tree_at(lambda b: (b.gate1, b.gate2), block, (ones, ones))
+    assert not jnp.allclose(attention_only(x), x)
+    assert not jnp.allclose(both(x), attention_only(x))

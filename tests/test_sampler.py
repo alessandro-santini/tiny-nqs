@@ -3,6 +3,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 from exact import configurations
+from helpers import open_gates
 
 from tiny_nqs.model import RBM, ViT
 from tiny_nqs.sampler import random_spins, sample, sweep
@@ -12,7 +13,7 @@ L = 4
 
 def models():
     key = jax.random.key(4)
-    return [RBM(L, key=key, scale=0.5), ViT(L, key=key)]
+    return [RBM(L, key=key, scale=0.5), open_gates(ViT(L, key=key))]
 
 
 def test_random_spins_are_plus_or_minus_one():

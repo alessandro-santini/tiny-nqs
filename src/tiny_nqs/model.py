@@ -41,26 +41,34 @@ class RBM(eqx.Module):
 
 
 class Block(eqx.Module):
-    """Pre-LayerNorm encoder block: self-attention and an MLP, each with a residual."""
+    """Pre-LayerNorm encoder block: self-attention and an MLP, each with a residual.
+
+    Each branch is multiplied by a gate that starts at zero: the block starts as
+    the identity, and the optimization opens it by moving the gates.
+    """
 
     norm1: eqx.nn.LayerNorm
     attention: eqx.nn.MultiheadAttention
+    gate1: jax.Array  # (d_model,)
     norm2: eqx.nn.LayerNorm
     mlp: eqx.nn.MLP
+    gate2: jax.Array  # (d_model,)
 
     def __init__(self, d_model, n_heads, *, key):
         k1, k2 = jax.random.split(key)
         self.norm1 = eqx.nn.LayerNorm(d_model)
         self.attention = eqx.nn.MultiheadAttention(n_heads, d_model, key=k1)
+        self.gate1 = jnp.zeros(d_model)
         self.norm2 = eqx.nn.LayerNorm(d_model)
         self.mlp = eqx.nn.MLP(
             d_model, d_model, 2 * d_model, depth=1, activation=jax.nn.gelu, key=k2
         )
+        self.gate2 = jnp.zeros(d_model)
 
     def __call__(self, x):  # x: (n_patches, d_model)
         y = jax.vmap(self.norm1)(x)
-        x = x + self.attention(y, y, y)
-        return x + jax.vmap(self.mlp)(jax.vmap(self.norm2)(x))
+        x = x + self.gate1 * self.attention(y, y, y)
+        return x + self.gate2 * jax.vmap(self.mlp)(jax.vmap(self.norm2)(x))
 
 
 class ViT(eqx.Module):

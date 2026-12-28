@@ -3,6 +3,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 from exact import configurations, tfim_matrix
+from helpers import open_gates
 
 from tiny_nqs.hamiltonian import local_energy, x_magnetization, zz_correlations
 from tiny_nqs.model import RBM, ViT
@@ -12,7 +13,7 @@ L, J, h = 6, 1.0, 0.7
 
 def models():
     key = jax.random.key(1)
-    return [RBM(L, key=key, scale=0.3), ViT(L, key=key)]
+    return [RBM(L, key=key, scale=0.3), open_gates(ViT(L, key=key))]
 
 
 @pytest.mark.parametrize("model", models(), ids=["rbm", "vit"])
