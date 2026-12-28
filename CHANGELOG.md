@@ -5,6 +5,7 @@
 ### Added
 
 - `ViT` and `RBM` wave functions with complex output and real parameters.
+- `ViT((Lx, Ly), ...)` cuts a square lattice into square patches.
 - Single-spin-flip Metropolis sampling on parallel chains.
 - Local energy, `<Z_i Z_j>` and `<X>` of the periodic transverse-field Ising chain.
 - Stochastic reconfiguration in parameter space (`mode="sr"`) and in sample space

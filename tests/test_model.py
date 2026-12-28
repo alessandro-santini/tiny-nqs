@@ -3,7 +3,7 @@ import jax
 import jax.numpy as jnp
 import pytest
 
-from tiny_nqs.model import RBM, Block, ViT, log_cosh
+from tiny_nqs.model import RBM, Block, ViT, log_cosh, patches
 
 L = 8
 
@@ -60,3 +60,44 @@ def test_opening_the_gates_switches_the_block_on():
     both = eqx.tree_at(lambda b: (b.gate1, b.gate2), block, (ones, ones))
     assert not jnp.allclose(attention_only(x), x)
     assert not jnp.allclose(both(x), attention_only(x))
+
+
+def test_rbm_is_visible_bias_plus_log_cosh_of_the_hidden_units():
+    model = RBM(L, key=jax.random.key(2), scale=0.3)
+    a, b, W = (x[0] + 1j * x[1] for x in (model.a, model.b, model.W))
+    sigma = jnp.array([1.0, -1.0, 1.0, 1.0, -1.0, -1.0, 1.0, -1.0])
+    expected = jnp.sum(a * sigma) + jnp.sum(jnp.log(jnp.cosh(b + W @ sigma)))
+    assert W.shape == (2 * L, L)
+    assert jnp.allclose(model(sigma), expected)
+
+
+def test_patches_of_a_chain():
+    assert jnp.array_equal(patches(jnp.arange(6.0), (6,), 2), jnp.array([[0, 1], [2, 3], [4, 5.0]]))
+
+
+def test_patches_of_a_square_lattice_are_blocks():
+    # the 4 x 4 lattice, stored row by row:
+    #    0  1 |  2  3
+    #    4  5 |  6  7
+    #   ------+------
+    #    8  9 | 10 11
+    #   12 13 | 14 15
+    expected = jnp.array([[0, 1, 4, 5], [2, 3, 6, 7], [8, 9, 12, 13], [10, 11, 14, 15.0]])
+    assert jnp.array_equal(patches(jnp.arange(16.0), (4, 4), 2), expected)
+
+
+def test_vit_on_a_square_lattice():
+    model = ViT((4, 6), key=jax.random.key(0))
+    assert model.positions.shape == (6, 16)  # 2 x 3 patches
+    assert model.embed.in_features == 4  # 2 x 2 spins per patch
+    sigma = jnp.where(jnp.arange(24) % 3 == 0, -1.0, 1.0)
+    log_psi = model(sigma)
+    assert log_psi.shape == ()
+    assert jnp.isfinite(log_psi)
+
+
+def test_vit_rejects_a_lattice_that_the_patches_do_not_tile():
+    with pytest.raises(ValueError, match="multiple"):
+        ViT((4, 5), key=jax.random.key(0), patch_size=2)
+    with pytest.raises(ValueError, match="one or two dimensions"):
+        ViT((2, 2, 2), key=jax.random.key(0))

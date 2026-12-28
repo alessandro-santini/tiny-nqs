@@ -37,24 +37,50 @@ result = measure(model, sigmas, k_measure, J=J, h=h)
 print(result["energy"] / L)  # also "error", "zz" (L x L) and "x"
 ```
 
-## Conventions
+## Wave functions
 
-- **Hamiltonian**: H = - J sum_i Z_i Z_{i+1} - h sum_i X_i with periodic
-  boundaries. Configurations are arrays of +1 and -1 in the Z basis.
-- **Wave function**: `model(sigma)` returns the complex number log psi(sigma) for
-  one configuration; batches go through `jax.vmap`.
-- **freefermions** writes the same chain as `XYHamiltonian(L, Jx=J, Jy=0, hz=h, pbc=True)`,
-  with X and Z swapped: its XX correlator is our `<Z_i Z_j>` and its Z
-  magnetization is our `<X>`.
-- **Update**: `run(..., mode="ntk")` solves a system of size twice the number of
-  samples, `mode="sr"` one of size the number of parameters. They give the same
-  step; use `"sr"` only for small models such as the RBM.
-- **Solver**: `solver="cholesky"` is fast and gives NaN when the matrix is not
-  positive definite; `solver="pinv_smooth"` is slower and always finite.
-- **Regularization**: `diag_shift` is the constant added to the diagonal before
-  the solve. It is a number or a schedule, for example
-  `optax.exponential_decay(1e-2, n_steps, 1e-5)`, which goes from 1e-2 to 1e-7.
-- **Precision**: importing `tiny_nqs` switches JAX to float64.
+Both map a configuration σ to the complex number log ψ(σ).
+
+`RBM(L, key=key, alpha=2)`
+
+```
+ σ : L spins ±1
+  │
+  ├───────────── a · σ ────────────────────────┐
+  │                                            ├──→ log ψ(σ)
+  └── W σ + b ──→ log cosh ──→ sum over the ───┘
+      α L hidden units         hidden units
+
+ a, b and W are complex
+```
+
+`ViT(L, key=key)` for a chain, `ViT((Lx, Ly), key=key)` for a square lattice
+stored row by row
+
+```
+ σ : spins ±1
+  │   cut into patches: b spins of a chain, or b × b blocks of a lattice
+  ▼
+ Linear + positional embedding ──→ x : one vector of size d per patch
+  │
+  ▼
+ encoder block, n_layers times
+     x ← x + g₁ ⊙ Attention(LayerNorm(x))
+     x ← x + g₂ ⊙ MLP(LayerNorm(x))
+     g₁ = g₂ = 0 at the start: the block is the identity until it is opened
+  │
+  ▼
+ sum over patches ──→ LayerNorm ──→ z
+  │
+  ├── Linear ──→ LayerNorm ──→ u
+  └── Linear ──→ LayerNorm ──→ v
+  │
+  ▼
+ log ψ(σ) = Σ_α log cosh(u_α + i v_α)
+```
+
+The Hamiltonian of this package is the chain; the lattice patches are there to
+use the ViT with a local energy of your own.
 
 ## Example
 
@@ -74,6 +100,22 @@ two forms of the update. To run it again:
 uv sync --group examples
 uv run jupyter nbconvert --to notebook --execute --inplace examples/tfim.ipynb
 ```
+
+## Conventions
+
+- **Hamiltonian**: H = - J sum_i Z_i Z_{i+1} - h sum_i X_i with periodic
+  boundaries. Configurations are arrays of +1 and -1 in the Z basis, and
+  `model(sigma)` takes one configuration; batches go through `jax.vmap`.
+- **freefermions** writes the same chain as `XYHamiltonian(L, Jx=J, Jy=0, hz=h, pbc=True)`,
+  with X and Z swapped: its XX correlator is our `<Z_i Z_j>` and its Z
+  magnetization is our `<X>`.
+- **Update**: `mode="ntk"` solves a system of size twice the number of samples,
+  `mode="sr"` one of size the number of parameters; use `"sr"` only for small
+  models such as the RBM. `solver="cholesky"` is fast and gives NaN when the
+  matrix is not positive definite, `solver="pinv_smooth"` is slower and always
+  finite. `diag_shift` is a number or a schedule such as
+  `optax.exponential_decay(1e-2, n_steps, 1e-5)`.
+- **Precision**: importing `tiny_nqs` switches JAX to float64.
 
 ## Development
 

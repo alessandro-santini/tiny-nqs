@@ -1,11 +1,14 @@
 """Variational wave functions: a vision transformer and a restricted Boltzmann machine.
 
 Both map one spin configuration `sigma` of shape (L,), with entries +1 or -1, to
-the complex number log psi(sigma). Batches are handled by the caller with
+the complex number log psi(sigma). For the ViT on an Lx x Ly lattice, `sigma` is
+the lattice stored row by row, of shape (Lx * Ly,). Batches are handled by the caller with
 `jax.vmap`. All parameters are real. The RBM stores a complex weight as an array
 whose leading axis holds its real and imaginary parts; the ViT builds the real
 and imaginary parts of its output from two real projections.
 """
+
+import math
 
 import equinox as eqx
 import jax
@@ -38,6 +41,20 @@ class RBM(eqx.Module):
     def __call__(self, sigma):
         a, b, W = _complex(self.a), _complex(self.b), _complex(self.W)
         return a @ sigma + jnp.sum(log_cosh(b + W @ sigma))
+
+
+def patches(sigma, shape, patch_size):
+    """Split a configuration into patches, one per row of the result.
+
+    `shape` is (L,) for a chain, cut into segments of `patch_size` spins, or
+    (Lx, Ly) for a lattice stored row by row, cut into `patch_size` x `patch_size`
+    blocks.
+    """
+    b = patch_size
+    if len(shape) == 1:
+        return sigma.reshape(-1, b)
+    Lx, Ly = shape
+    return sigma.reshape(Lx // b, b, Ly // b, b).transpose(0, 2, 1, 3).reshape(-1, b * b)
 
 
 class Block(eqx.Module):
@@ -74,14 +91,16 @@ class Block(eqx.Module):
 class ViT(eqx.Module):
     """Vision transformer on patches of spins, with a complex log-cosh output layer.
 
-    The output head sums the patches, normalizes the sum, and projects it twice:
+    `L` is the length of a chain, or (Lx, Ly) for a lattice cut into square
+    patches. The output head sums the patches, normalizes the sum, and projects it twice:
     the two projections, each normalized, are the real and imaginary parts of
     the arguments of log cosh.
     """
 
+    shape: tuple[int, ...]
     patch_size: int
     embed: eqx.nn.Linear
-    positions: jax.Array  # (L / patch_size, d_model)
+    positions: jax.Array  # (number of patches, d_model)
     blocks: list[Block]
     norm: eqx.nn.LayerNorm
     head_re: eqx.nn.Linear
@@ -90,12 +109,17 @@ class ViT(eqx.Module):
     norm_im: eqx.nn.LayerNorm
 
     def __init__(self, L, *, key, patch_size=2, d_model=16, n_heads=2, n_layers=2, n_hidden=16):
-        if L % patch_size:
+        shape = (L,) if isinstance(L, int) else tuple(L)
+        if len(shape) > 2:
+            raise ValueError(f"the lattice must have one or two dimensions, got {shape}")
+        if any(n % patch_size for n in shape):
             raise ValueError(f"L = {L} is not a multiple of patch_size = {patch_size}")
+        n_patches = math.prod(n // patch_size for n in shape)
         k_embed, k_pos, k_re, k_im, *k_blocks = jax.random.split(key, 4 + n_layers)
+        self.shape = shape
         self.patch_size = patch_size
-        self.embed = eqx.nn.Linear(patch_size, d_model, key=k_embed)
-        self.positions = 0.01 * jax.random.normal(k_pos, (L // patch_size, d_model))
+        self.embed = eqx.nn.Linear(patch_size ** len(shape), d_model, key=k_embed)
+        self.positions = 0.01 * jax.random.normal(k_pos, (n_patches, d_model))
         self.blocks = [Block(d_model, n_heads, key=k) for k in k_blocks]
         self.norm = eqx.nn.LayerNorm(d_model)
         self.head_re = eqx.nn.Linear(d_model, n_hidden, key=k_re)
@@ -106,7 +130,7 @@ class ViT(eqx.Module):
         self.norm_im = eqx.tree_at(lambda n: n.weight, norm_im, 0.01 * norm_im.weight)
 
     def __call__(self, sigma):
-        x = jax.vmap(self.embed)(sigma.reshape(-1, self.patch_size)) + self.positions
+        x = jax.vmap(self.embed)(patches(sigma, self.shape, self.patch_size)) + self.positions
         for block in self.blocks:
             x = block(x)
         z = self.norm(jnp.sum(x, axis=0))
