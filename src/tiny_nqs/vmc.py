@@ -85,7 +85,7 @@ def run(
     of length n_steps with the keys "energy", "error", "variance", "acceptance".
     The learning rate follows a cosine decay from `learning_rate` to zero.
     `diag_shift` is a number or a schedule, a function of the step such as
-    `optax.exponential_decay(1e-2, n_steps, 1e-2)`.
+    `optax.exponential_decay(1e-2, n_steps, 1e-5)`.
     """
     optimizer = optax.sgd(optax.cosine_decay_schedule(learning_rate, n_steps))
     opt_state = optimizer.init(eqx.filter(model, eqx.is_inexact_array))

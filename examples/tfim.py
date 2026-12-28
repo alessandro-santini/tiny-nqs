@@ -43,10 +43,8 @@ def main():
     for h, color in zip((0.5, 1.0, 2.0), ("C0", "C1", "C2"), strict=True):
         k_model, k_run, k_measure = jax.random.split(jax.random.key(0), 3)
         model = (ViT if args.model == "vit" else RBM)(args.L, key=k_model)
-        # the regularization of the SR solve decays from 1e-2 to 1e-4 in the first quarter of the run
-        diag_shift = optax.exponential_decay(
-            1e-2, transition_steps=args.n_steps // 4, decay_rate=1e-2, end_value=1e-4
-        )
+        # the regularization of the SR solve decays from 1e-2 to 1e-7 during the run
+        diag_shift = optax.exponential_decay(1e-2, transition_steps=args.n_steps, decay_rate=1e-5)
         model, sigmas, _ = run(
             model, k_run, L=args.L, J=J, h=h,
             n_chains=args.n_chains, n_steps=args.n_steps, diag_shift=diag_shift,

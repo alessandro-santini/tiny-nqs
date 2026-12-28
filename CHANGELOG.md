@@ -10,6 +10,6 @@
 - Stochastic reconfiguration in parameter space (`mode="sr"`) and in sample space
   (`mode="ntk"`), with `cholesky` and `pinv_smooth` solvers.
 - `run` takes a number or a schedule for `diag_shift`; the example script decays
-  it exponentially from 1e-2 to 1e-4.
+  it exponentially from 1e-2 to 1e-7.
 - `run` and `measure`, and an example script and notebook that compare with the
   exact free-fermion solution from `freefermions`.
