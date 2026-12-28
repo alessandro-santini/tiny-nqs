@@ -5,6 +5,8 @@ transverse-field Ising chain with variational Monte Carlo and checks it against
 the exact free-fermion solution from
 [freefermions](https://github.com/alessandro-santini/freefermions).
 
+- **Hamiltonians**: two-body spin models on any lattice; chains and square
+  lattices are built in.
 - **Wave functions**: a vision transformer with a complex log-cosh output layer,
   and a complex RBM.
 - **Sampling**: single-spin-flip Metropolis on parallel chains.
@@ -25,15 +27,16 @@ uv sync
 
 ```python
 import jax
-from tiny_nqs import ViT, measure, run
+from tiny_nqs import ViT, chain, measure, run, spin_model
 
 L, J, h = 8, 1.0, 1.0
 k_model, k_run, k_measure = jax.random.split(jax.random.key(0), 3)
 
+ising = spin_model(chain(L), Jz=-J, hx=-h)  # H = -J sum ZZ - h sum X
 model = ViT(L, key=k_model)  # or RBM(L, key=k_model)
-model, sigmas, history = run(model, k_run, L=L, J=J, h=h, n_chains=512, n_steps=300)
+model, sigmas, history = run(model, ising, k_run, L=L, n_chains=512, n_steps=300)
 
-result = measure(model, sigmas, k_measure, J=J, h=h)
+result = measure(model, ising, sigmas, k_measure)
 print(result["energy"] / L)  # also "error", "zz" (L x L) and "x"
 ```
 
@@ -79,8 +82,29 @@ stored row by row
  log ψ(σ) = Σ_α log cosh(u_α + i v_α)
 ```
 
-The Hamiltonian of this package is the chain; the lattice patches are there to
-use the ViT with a local energy of your own.
+## Hamiltonians
+
+`spin_model` builds the local energy of
+
+    H = sum_<ij> (Jx X_i X_j + Jy Y_i Y_j + Jz Z_i Z_j) + sum_i (hx X_i + hz Z_i)
+
+on any set of bonds. `chain(L)` and `square(Lx, Ly)` give the bonds of periodic
+lattices; any integer array of pairs works, and each coupling is a number or an
+array with one entry per bond or per site.
+
+```python
+from tiny_nqs import chain, spin_model, square
+
+ising_chain = spin_model(chain(8), Jz=-1.0, hx=-1.0)  # -J sum ZZ - h sum X
+ising_square = spin_model(square(4, 4), Jz=-1.0, hx=-3.0)  # with ViT((4, 4), key=key)
+```
+
+`run` and `measure` take any function `local_energy(model, sigma)`, so a model
+outside this family only needs its own local energy.
+
+The sampler flips one spin at a time. That suits models with a transverse field;
+a model that conserves the magnetization or the parity, such as the Heisenberg
+model, needs moves that flip pairs of spins, which are not included.
 
 ## Example
 
@@ -103,9 +127,10 @@ uv run jupyter nbconvert --to notebook --execute --inplace examples/tfim.ipynb
 
 ## Conventions
 
-- **Hamiltonian**: H = - J sum_i Z_i Z_{i+1} - h sum_i X_i with periodic
-  boundaries. Configurations are arrays of +1 and -1 in the Z basis, and
-  `model(sigma)` takes one configuration; batches go through `jax.vmap`.
+- **Configurations** are arrays of +1 and -1 in the Z basis, and `model(sigma)`
+  takes one configuration; batches go through `jax.vmap`.
+- **The example** is the Ising chain H = - J sum_i Z_i Z_{i+1} - h sum_i X_i with
+  periodic boundaries.
 - **freefermions** writes the same chain as `XYHamiltonian(L, Jx=J, Jy=0, hz=h, pbc=True)`,
   with X and Z swapped: its XX correlator is our `<Z_i Z_j>` and its Z
   magnetization is our `<X>`.

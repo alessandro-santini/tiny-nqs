@@ -7,7 +7,9 @@
 - `ViT` and `RBM` wave functions with complex output and real parameters.
 - `ViT((Lx, Ly), ...)` cuts a square lattice into square patches.
 - Single-spin-flip Metropolis sampling on parallel chains.
-- Local energy, `<Z_i Z_j>` and `<X>` of the periodic transverse-field Ising chain.
+- `spin_model`: the local energy of two-body spin models (XX, YY and ZZ couplings,
+  X and Z fields) on any set of bonds, with `chain` and `square` lattices, and
+  the `<Z_i Z_j>` and `<X>` estimators.
 - Stochastic reconfiguration in parameter space (`mode="sr"`) and in sample space
   (`mode="ntk"`), with `cholesky` and `pinv_smooth` solvers.
 - `run` takes a number or a schedule for `diag_shift`; the example script decays

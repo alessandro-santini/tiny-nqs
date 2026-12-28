@@ -4,15 +4,17 @@ import jax.numpy as jnp
 import numpy as np
 import optax
 import pytest
-from exact import free_fermion_reference
+from exact import free_fermion_reference, spin_matrix
 from helpers import open_gates
 from jax.flatten_util import ravel_pytree
 
+from tiny_nqs.hamiltonian import chain, spin_model, square
 from tiny_nqs.model import RBM, ViT
 from tiny_nqs.sampler import random_spins
 from tiny_nqs.vmc import log_derivatives, measure, run
 
 L, J, h = 6, 1.0, 1.0
+ISING = spin_model(chain(L), Jz=-J, hx=-h)
 
 
 def make(name, key):
@@ -51,7 +53,7 @@ def test_log_derivatives_match_finite_differences(name):
 def test_run_reaches_the_free_fermion_ground_state(name, mode, solver, tolerance):
     k_model, k_run, k_measure = jax.random.split(jax.random.key(0), 3)
     model, sigmas, history = run(
-        make(name, k_model), k_run, L=L, J=J, h=h,
+        make(name, k_model), ISING, k_run, L=L,
         n_chains=256, n_steps=200, mode=mode, solver=solver,
     )  # fmt: skip
     assert set(history) == {"energy", "error", "variance", "acceptance"}
@@ -59,7 +61,7 @@ def test_run_reaches_the_free_fermion_ground_state(name, mode, solver, tolerance
     assert np.all(np.isfinite(history["energy"]))
     assert sigmas.shape == (256, L)
 
-    result = measure(model, sigmas, k_measure, J=J, h=h)
+    result = measure(model, ISING, sigmas, k_measure)
     energy, zz, x = free_fermion_reference(L, J, h)
     assert result["energy"] == pytest.approx(energy, rel=tolerance)
     np.testing.assert_allclose(result["zz"], zz, atol=0.08)
@@ -70,10 +72,20 @@ def test_run_accepts_a_schedule_for_the_diagonal_shift():
     k_model, k_run, k_measure = jax.random.split(jax.random.key(0), 3)
     schedule = optax.exponential_decay(1e-2, transition_steps=200, decay_rate=1e-2)
     model, sigmas, history = run(
-        RBM(L, key=k_model), k_run, L=L, J=J, h=h, n_chains=256, n_steps=200, diag_shift=schedule
+        RBM(L, key=k_model), ISING, k_run, L=L, n_chains=256, n_steps=200, diag_shift=schedule
     )
     assert np.all(np.isfinite(history["energy"]))
 
-    result = measure(model, sigmas, k_measure, J=J, h=h)
+    result = measure(model, ISING, sigmas, k_measure)
     energy, _, _ = free_fermion_reference(L, J, h)
+    assert result["energy"] == pytest.approx(energy, rel=1e-3)
+
+
+def test_run_reaches_the_ground_state_of_the_ising_square_lattice():
+    bonds, couplings = square(3, 3), {"Jz": -1.0, "hx": -3.0}
+    local_energy = spin_model(bonds, **couplings)
+    k_model, k_run, k_measure = jax.random.split(jax.random.key(0), 3)
+    model, sigmas, _ = run(RBM(9, key=k_model), local_energy, k_run, L=9, n_chains=256, n_steps=200)
+    result = measure(model, local_energy, sigmas, k_measure)
+    energy = np.linalg.eigvalsh(spin_matrix(9, bonds, **couplings))[0]
     assert result["energy"] == pytest.approx(energy, rel=1e-3)

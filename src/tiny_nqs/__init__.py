@@ -1,13 +1,13 @@
 """
 tiny-nqs - a minimal neural quantum state in JAX.
 
-Ground states of the transverse-field Ising chain with a transformer or RBM wave
-function, Metropolis sampling and stochastic reconfiguration.
+Ground states of spin models with a transformer or RBM wave function, Metropolis
+sampling and stochastic reconfiguration.
 
 Modules:
 - model: ViT and RBM wave functions
 - sampler: single-spin-flip Metropolis
-- hamiltonian: local energy and observables of the Ising chain
+- hamiltonian: local energy of two-body spin models on any lattice, and observables
 - sr: stochastic reconfiguration in parameter space and in sample space (NTK)
 - vmc: the optimization step, the training loop and measurements
 
@@ -18,7 +18,7 @@ from importlib.metadata import version as _version
 
 import jax as _jax
 
-from .hamiltonian import local_energy, x_magnetization, zz_correlations
+from .hamiltonian import chain, spin_model, square, x_magnetization, zz_correlations
 from .model import RBM, ViT, log_cosh
 from .sampler import random_spins, sample, sweep
 from .sr import cholesky, pinv_smooth, sr_update
@@ -31,8 +31,8 @@ __version__ = _version("tiny-nqs")
 __all__ = [
     "RBM",
     "ViT",
+    "chain",
     "cholesky",
-    "local_energy",
     "log_cosh",
     "log_derivatives",
     "measure",
@@ -40,6 +40,8 @@ __all__ = [
     "random_spins",
     "run",
     "sample",
+    "spin_model",
+    "square",
     "sr_update",
     "sweep",
     "vmc_step",

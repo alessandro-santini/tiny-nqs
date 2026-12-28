@@ -7,7 +7,7 @@ import numpy as np
 import optax
 from jax.flatten_util import ravel_pytree
 
-from .hamiltonian import local_energy, x_magnetization, zz_correlations
+from .hamiltonian import x_magnetization, zz_correlations
 from .sampler import random_spins, sample
 from .sr import sr_update
 
@@ -37,8 +37,7 @@ def vmc_step(
     key,
     *,
     optimizer,
-    J,
-    h,
+    local_energy,
     n_sweeps=1,
     mode="ntk",
     solver="cholesky",
@@ -46,10 +45,10 @@ def vmc_step(
 ):
     """Sample, estimate the energy and update the parameters once.
 
-    Returns the new model, chains and optimizer state, and a dict of statistics.
+    `local_energy(model, sigma)` defines the Hamiltonian, see `spin_model`. Returns the new model, chains and optimizer state, and a dict of statistics.
     """
     sigmas, acceptance = sample(model, sigmas, key, n_sweeps)
-    E = jax.vmap(lambda sigma: local_energy(model, sigma, J, h))(sigmas)
+    E = jax.vmap(lambda sigma: local_energy(model, sigma))(sigmas)
     O, unravel = log_derivatives(model, sigmas)
     dtheta = sr_update(O, E, mode=mode, solver=solver, diag_shift=diag_shift)
     updates, opt_state = optimizer.update(unravel(dtheta), opt_state)
@@ -65,11 +64,10 @@ def vmc_step(
 
 def run(
     model,
+    local_energy,
     key,
     *,
     L,
-    J,
-    h,
     n_chains=1024,
     n_steps=300,
     n_sweeps=1,
@@ -79,7 +77,8 @@ def run(
     diag_shift=1e-4,
     log_every=0,
 ):
-    """Optimize `model` towards the ground state.
+    """Optimize `model` towards the ground state of the Hamiltonian with local energy
+    `local_energy(model, sigma)`, see `spin_model`. `L` is the number of spins.
 
     Returns the trained model, the final chains and the history: a dict of arrays
     of length n_steps with the keys "energy", "error", "variance", "acceptance".
@@ -97,7 +96,7 @@ def run(
         shift = diag_shift(step) if callable(diag_shift) else diag_shift
         model, sigmas, opt_state, stats = vmc_step(
             model, sigmas, opt_state, k,
-            optimizer=optimizer, J=J, h=h, n_sweeps=n_sweeps,
+            optimizer=optimizer, local_energy=local_energy, n_sweeps=n_sweeps,
             mode=mode, solver=solver, diag_shift=jnp.asarray(shift),  # an array is not recompiled
         )  # fmt: skip
         history.append(stats)
@@ -107,13 +106,13 @@ def run(
 
 
 @eqx.filter_jit
-def _measure_batch(model, sigmas, key, J, h, n_sweeps):
+def _measure_batch(model, local_energy, sigmas, key, n_sweeps):
     sigmas, _ = sample(model, sigmas, key, n_sweeps)
-    E = jax.vmap(lambda sigma: local_energy(model, sigma, J, h))(sigmas)
+    E = jax.vmap(lambda sigma: local_energy(model, sigma))(sigmas)
     return sigmas, jnp.mean(E).real, zz_correlations(sigmas), x_magnetization(model, sigmas)
 
 
-def measure(model, sigmas, key, *, J, h, n_batches=20, n_sweeps=2):
+def measure(model, local_energy, sigmas, key, *, n_batches=20, n_sweeps=2):
     """Energy, <Z_i Z_j> and <X> of a trained model, averaged over n_batches batches.
 
     Each batch advances the chains by n_sweeps sweeps. Returns a dict with
@@ -121,7 +120,7 @@ def measure(model, sigmas, key, *, J, h, n_batches=20, n_sweeps=2):
     """
     energies, zz, x = [], [], []
     for k in jax.random.split(key, n_batches):
-        sigmas, e, c, m = _measure_batch(model, sigmas, k, J, h, n_sweeps)
+        sigmas, e, c, m = _measure_batch(model, local_energy, sigmas, k, n_sweeps)
         energies.append(e), zz.append(c), x.append(m)
     return {
         "energy": float(np.mean(energies)),
