@@ -12,9 +12,8 @@ the exact free-fermion solution from
   sample space (the neural tangent kernel), with a Cholesky or a smoothed
   pseudo-inverse solver.
 
-The library is five short files in `src/tiny_nqs`. It is meant for learning how
-neural quantum states work, not as state-of-the-art code: for research, use
-[NetKet](https://github.com/netket/netket).
+tiny-nqs is meant for learning how neural quantum states work, not as
+state-of-the-art code: for research, use [NetKet](https://github.com/netket/netket).
 
 ## Quick start
 
