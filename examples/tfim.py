@@ -56,7 +56,7 @@ def main():
         ax.plot(r, result["zz"][0], "o", color=color)
 
     ax.set(xlabel="r", ylabel=r"$\langle Z_0 Z_r \rangle$", title=f"{args.model}, L = {args.L}")
-    ax.legend(title="line: exact, dots: VMC")
+    ax.legend(title="line: exact, dots: VMC", loc="center left", bbox_to_anchor=(1.0, 0.5))
     path = Path(__file__).with_name("tfim.png")
     plt.savefig(path, dpi=150, bbox_inches="tight")
     print(f"wrote {path}")
