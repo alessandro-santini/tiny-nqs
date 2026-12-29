@@ -119,3 +119,14 @@ def test_measure_error_is_the_standard_error_over_chains():
     per_chain = np.asarray(sigmas).sum(axis=1)
     assert result["energy"] == pytest.approx(per_chain.mean())
     assert result["error"] == pytest.approx(per_chain.std(ddof=1) / np.sqrt(50))
+
+
+def test_measure_returns_zero_x_magnetization_with_exchange_moves():
+    bonds = chain(L)
+    local_energy = spin_model(bonds, Jx=-1.0, Jy=-1.0, Jz=1.0)
+    sigmas = random_spins(jax.random.key(1), 50, L, zero_magnetization=True)
+    result = measure(
+        RBM(L, key=jax.random.key(0)), local_energy, sigmas, jax.random.key(2),
+        n_batches=2, exchange=bonds,
+    )  # fmt: skip
+    assert result["x"] == 0.0

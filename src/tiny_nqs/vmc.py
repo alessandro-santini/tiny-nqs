@@ -114,7 +114,8 @@ def run(
 def _measure_batch(model, local_energy, sigmas, key, n_sweeps, exchange):
     sigmas, _ = sample(model, sigmas, key, n_sweeps, exchange)
     E = jax.vmap(lambda sigma: local_energy(model, sigma))(sigmas)
-    return sigmas, E.real, zz_correlations(sigmas), x_magnetization(model, sigmas)
+    x = 0.0 if exchange is not None else x_magnetization(model, sigmas)
+    return sigmas, E.real, zz_correlations(sigmas), x
 
 
 def measure(model, local_energy, sigmas, key, *, n_batches=20, n_sweeps=2, exchange=None):
@@ -126,6 +127,10 @@ def measure(model, local_energy, sigmas, key, *, n_batches=20, n_sweeps=2, excha
     The batches of one chain are correlated, the chains are independent. "error"
     is therefore the standard error over the chains of the energy of each chain,
     averaged over its batches.
+
+    With `exchange` the magnetization is fixed, and <X> is exactly zero in such a
+    sector: "x" is 0.0. The estimator is not used, because it flips one spin and
+    so leaves the sector on which the wave function was optimized.
     """
     energies, zz, x = [], [], []
     for k in jax.random.split(key, n_batches):
