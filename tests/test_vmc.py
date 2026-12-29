@@ -130,3 +130,21 @@ def test_measure_returns_zero_x_magnetization_with_exchange_moves():
         n_batches=2, exchange=bonds,
     )  # fmt: skip
     assert result["x"] == 0.0
+
+
+def test_run_stops_when_the_energy_is_not_finite():
+    # without regularization the matrix of the solve is singular and Cholesky returns NaN
+    with pytest.raises(FloatingPointError, match="step 1: try a larger diag_shift"):
+        run(
+            RBM(L, key=jax.random.key(0)), ISING, jax.random.key(1), L=L,
+            n_chains=256, n_steps=5, diag_shift=0.0, solver="cholesky",
+        )  # fmt: skip
+
+
+def test_run_checks_the_parameters_after_the_last_step():
+    # the energy of a step is computed before its update, so the only step looks fine
+    with pytest.raises(FloatingPointError, match="parameters are not finite"):
+        run(
+            RBM(L, key=jax.random.key(0)), ISING, jax.random.key(1), L=L,
+            n_chains=256, n_steps=1, diag_shift=0.0, solver="cholesky",
+        )  # fmt: skip

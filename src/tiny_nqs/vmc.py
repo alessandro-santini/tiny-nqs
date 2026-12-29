@@ -89,7 +89,9 @@ def run(
     the spins of a bond and starts from zero magnetization (see `sweep`).
     `diag_shift` is a number or a schedule, a function of the step such as
     `optax.exponential_decay(1e-2, n_steps, 1e-5)`.
+    Raises FloatingPointError when the energy or the parameters stop being finite.
     """
+    hint = 'try a larger diag_shift or solver="pinv_smooth"'
     optimizer = optax.sgd(optax.cosine_decay_schedule(learning_rate, n_steps))
     opt_state = optimizer.init(eqx.filter(model, eqx.is_inexact_array))
     key, k_init, k_thermalize = jax.random.split(key, 3)
@@ -105,8 +107,14 @@ def run(
             mode=mode, solver=solver, diag_shift=jnp.asarray(shift),  # an array is not recompiled
         )  # fmt: skip
         history.append(stats)
+        if not np.isfinite(stats["energy"]):
+            raise FloatingPointError(f"the energy is not finite at step {step}: {hint}")
         if log_every and step % log_every == 0:
             print(f"step {step:4d}  E = {stats['energy']:.6f} ± {stats['error']:.6f}")
+    # the energy of a step is computed before its update: check the last update too
+    theta, _ = ravel_pytree(eqx.filter(model, eqx.is_inexact_array))
+    if not jnp.all(jnp.isfinite(theta)):
+        raise FloatingPointError(f"the parameters are not finite after the last step: {hint}")
     return model, sigmas, {k: np.array([s[k] for s in history]) for k in history[0]}
 
 
