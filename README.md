@@ -1,8 +1,8 @@
 # tiny-nqs
 
-A minimal neural quantum state in JAX. It finds the ground state of the
-transverse-field Ising chain with variational Monte Carlo and checks it against
-the exact free-fermion solution from
+A minimal neural quantum state in JAX. It finds ground states of two-body spin
+models with variational Monte Carlo. The example is the transverse-field Ising
+chain, checked against the exact free-fermion solution from
 [freefermions](https://github.com/alessandro-santini/freefermions).
 
 - **Hamiltonians**: two-body spin models on any lattice; chains and square
@@ -94,10 +94,13 @@ lattices; any integer array of pairs works, and each coupling is a number or an
 array with one entry per bond or per site.
 
 ```python
-from tiny_nqs import chain, spin_model, square
+from tiny_nqs import ViT, chain, run, spin_model, square
 
 ising_chain = spin_model(chain(8), Jz=-1.0, hx=-1.0)  # -J sum ZZ - h sum X
-ising_square = spin_model(square(4, 4), Jz=-1.0, hx=-3.0)  # with ViT((4, 4), key=key)
+
+ising_square = spin_model(square(4, 4), Jz=-1.0, hx=-3.0)
+model = ViT((4, 4), key=key)
+model, sigmas, history = run(model, ising_square, key, L=16)  # L is the number of spins
 ```
 
 `run` and `measure` take any function `local_energy(model, sigma)`, so a model
