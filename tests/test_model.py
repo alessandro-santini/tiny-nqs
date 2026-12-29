@@ -1,6 +1,7 @@
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+import numpy as np
 import pytest
 
 from tiny_nqs.model import RBM, Block, ViT, log_cosh, patches
@@ -101,3 +102,10 @@ def test_vit_rejects_a_lattice_that_the_patches_do_not_tile():
         ViT((4, 5), key=jax.random.key(0), patch_size=2)
     with pytest.raises(ValueError, match="one or two dimensions"):
         ViT((2, 2, 2), key=jax.random.key(0))
+
+
+def test_vit_accepts_numpy_integers_for_the_size():
+    chain_model = ViT(np.int64(6), key=jax.random.key(0))
+    assert chain_model.shape == (6,)
+    assert jnp.isfinite(chain_model(jnp.ones(6)))
+    assert ViT((np.int64(4), np.int64(6)), key=jax.random.key(0)).shape == (4, 6)

@@ -9,6 +9,7 @@ and imaginary parts of its output from two real projections.
 """
 
 import math
+import numbers
 
 import equinox as eqx
 import jax
@@ -109,7 +110,7 @@ class ViT(eqx.Module):
     norm_im: eqx.nn.LayerNorm
 
     def __init__(self, L, *, key, patch_size=2, d_model=16, n_heads=2, n_layers=2, n_hidden=16):
-        shape = (L,) if isinstance(L, int) else tuple(L)
+        shape = (int(L),) if isinstance(L, numbers.Integral) else tuple(int(n) for n in L)
         if len(shape) > 2:
             raise ValueError(f"the lattice must have one or two dimensions, got {shape}")
         if any(n % patch_size for n in shape):
