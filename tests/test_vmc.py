@@ -106,3 +106,16 @@ def test_run_with_exchange_moves_reaches_the_heisenberg_ground_state():
     result = measure(model, local_energy, sigmas, k_measure, exchange=bonds)
     energy = np.linalg.eigvalsh(spin_matrix(L, bonds, **couplings))[0]
     assert result["energy"] == pytest.approx(energy, rel=1e-3)
+
+
+def test_measure_error_is_the_standard_error_over_chains():
+    # With n_sweeps=0 the chains do not move, so every batch repeats the same values:
+    # each chain has one energy, and the error is the standard error over the chains.
+    sigmas = random_spins(jax.random.key(1), 50, L)
+    model = RBM(L, key=jax.random.key(0))
+    result = measure(
+        model, lambda model, sigma: jnp.sum(sigma) + 0j, sigmas, jax.random.key(2), n_sweeps=0
+    )
+    per_chain = np.asarray(sigmas).sum(axis=1)
+    assert result["energy"] == pytest.approx(per_chain.mean())
+    assert result["error"] == pytest.approx(per_chain.std(ddof=1) / np.sqrt(50))

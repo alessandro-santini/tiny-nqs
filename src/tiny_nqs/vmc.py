@@ -114,22 +114,27 @@ def run(
 def _measure_batch(model, local_energy, sigmas, key, n_sweeps, exchange):
     sigmas, _ = sample(model, sigmas, key, n_sweeps, exchange)
     E = jax.vmap(lambda sigma: local_energy(model, sigma))(sigmas)
-    return sigmas, jnp.mean(E).real, zz_correlations(sigmas), x_magnetization(model, sigmas)
+    return sigmas, E.real, zz_correlations(sigmas), x_magnetization(model, sigmas)
 
 
 def measure(model, local_energy, sigmas, key, *, n_batches=20, n_sweeps=2, exchange=None):
     """Energy, <Z_i Z_j> and <X> of a trained model, averaged over n_batches batches.
 
     Each batch advances the chains by n_sweeps sweeps. Returns a dict with
-    "energy", "error" (standard error over batches), "zz" (L, L) and "x".
+    "energy", "error", "zz" (L, L) and "x".
+
+    The batches of one chain are correlated, the chains are independent. "error"
+    is therefore the standard error over the chains of the energy of each chain,
+    averaged over its batches.
     """
     energies, zz, x = [], [], []
     for k in jax.random.split(key, n_batches):
         sigmas, e, c, m = _measure_batch(model, local_energy, sigmas, k, n_sweeps, exchange)
         energies.append(e), zz.append(c), x.append(m)
+    per_chain = np.mean(energies, axis=0)  # the energy of each chain, shape (n_chains,)
     return {
-        "energy": float(np.mean(energies)),
-        "error": float(np.std(energies) / np.sqrt(n_batches)),
+        "energy": float(np.mean(per_chain)),
+        "error": float(np.std(per_chain, ddof=1) / np.sqrt(per_chain.size)),
         "zz": np.mean(zz, axis=0),
         "x": float(np.mean(x)),
     }
