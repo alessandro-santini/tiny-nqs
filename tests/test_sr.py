@@ -53,3 +53,9 @@ def test_pinv_smooth_survives_a_singular_matrix():
     assert jnp.all(jnp.isfinite(x))
     assert jnp.allclose(A @ x, v)
     assert not jnp.all(jnp.isfinite(cholesky(A, v)))
+
+
+def test_unknown_solver_is_rejected():
+    O, E = random_inputs()
+    with pytest.raises(ValueError, match="solver must be 'cholesky' or 'pinv_smooth'"):
+        sr_update(O, E, solver="lu")

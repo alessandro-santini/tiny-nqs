@@ -45,6 +45,9 @@ def sr_update(O, E, *, mode="ntk", solver="cholesky", diag_shift=1e-4):
 
     The parameters are updated as theta <- theta - learning_rate * dtheta.
     """
+    if solver not in SOLVERS:
+        names = " or ".join(repr(name) for name in SOLVERS)
+        raise ValueError(f"solver must be {names}, got {solver!r}")
     n_samples, n_params = O.shape
     dO = (O - jnp.mean(O, axis=0)) / jnp.sqrt(n_samples)
     dE = (E - jnp.mean(E)) / jnp.sqrt(n_samples)
