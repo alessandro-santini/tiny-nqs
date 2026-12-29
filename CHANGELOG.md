@@ -15,7 +15,7 @@
   (`mode="ntk"`), with `cholesky` and `pinv_smooth` solvers. An unknown mode or
   solver raises `ValueError`.
 - `run` takes a number or a schedule for `diag_shift`; the example script and the
-  notebook decay it exponentially from 1e-2 to 1e-7.
+  notebook decay it exponentially from 1e-4 to 1e-7.
 - `run` raises `FloatingPointError` when the energy or the parameters stop being
   finite.
 - `measure` reports the standard error over the independent chains. With

@@ -44,8 +44,8 @@ def main():
         k_model, k_run, k_measure = jax.random.split(jax.random.key(0), 3)
         model = (ViT if args.model == "vit" else RBM)(args.L, key=k_model)
         local_energy = spin_model(chain(args.L), Jz=-J, hx=-h)  # -J sum ZZ - h sum X
-        # the regularization of the SR solve decays from 1e-2 to 1e-7 during the run
-        diag_shift = optax.exponential_decay(1e-2, transition_steps=args.n_steps, decay_rate=1e-5)
+        # the regularization of the SR solve decays from 1e-4 to 1e-7 during the run
+        diag_shift = optax.exponential_decay(1e-4, transition_steps=args.n_steps, decay_rate=1e-3)
         model, sigmas, _ = run(
             model, local_energy, k_run, L=args.L,
             n_chains=args.n_chains, n_steps=args.n_steps, diag_shift=diag_shift,

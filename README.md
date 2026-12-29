@@ -155,7 +155,8 @@ uv run jupyter nbconvert --to notebook --execute --inplace examples/tfim.ipynb
   models such as the RBM. `solver="cholesky"` is fast and gives NaN when the
   matrix is not positive definite, `solver="pinv_smooth"` is slower and always
   finite. `diag_shift` is a number or a schedule such as
-  `optax.exponential_decay(1e-2, n_steps, 1e-5)`.
+  `optax.exponential_decay(1e-4, n_steps, 1e-3)`, which goes from 1e-4 to 1e-7.
+  Start small: with 1e-3 or more at the start the transformer stalls.
 - **Precision**: importing `tiny_nqs` switches JAX to float64.
 
 ## Development

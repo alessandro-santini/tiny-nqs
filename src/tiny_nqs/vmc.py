@@ -92,7 +92,7 @@ def run(
     `spin_model` this means hx = 0 and Jx = Jy on every bond. Otherwise the
     result is silently wrong.
     `diag_shift` is a number or a schedule, a function of the step such as
-    `optax.exponential_decay(1e-2, n_steps, 1e-5)`.
+    `optax.exponential_decay(1e-4, n_steps, 1e-3)`.
     Raises FloatingPointError when the energy or the parameters stop being finite.
     """
     hint = 'try a larger diag_shift or solver="pinv_smooth"'
