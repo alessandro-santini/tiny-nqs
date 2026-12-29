@@ -25,6 +25,12 @@ def sweep(model, sigma, key, exchange=None):
 
     A proposal flips a random spin. With `exchange`, an integer array of bonds of
     shape (n_bonds, 2), it exchanges the two spins of a random bond instead.
+    Exchanging two equal spins changes nothing and counts as accepted, so the
+    acceptance rate is higher than the rate of actual moves.
+
+    `exchange` requires a Hamiltonian that conserves the magnetization. For
+    `spin_model` this means hx = 0 and Jx = Jy on every bond. Otherwise the
+    result is silently wrong.
     """
     L = sigma.shape[0]
     k_sites, k_uniform = jax.random.split(key)

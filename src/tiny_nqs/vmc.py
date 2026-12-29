@@ -46,7 +46,8 @@ def vmc_step(
 ):
     """Sample, estimate the energy and update the parameters once.
 
-    `local_energy(model, sigma)` defines the Hamiltonian, see `spin_model`. Returns the new model, chains and optimizer state, and a dict of statistics.
+    `local_energy(model, sigma)` defines the Hamiltonian, see `spin_model`.
+    Returns the new model, chains and optimizer state, and a dict of statistics.
     """
     sigmas, acceptance = sample(model, sigmas, key, n_sweeps, exchange)
     E = jax.vmap(lambda sigma: local_energy(model, sigma))(sigmas)
@@ -87,6 +88,9 @@ def run(
     The learning rate follows a cosine decay from `learning_rate` to zero.
     The sampler flips single spins; with `exchange`, an array of bonds, it exchanges
     the spins of a bond and starts from zero magnetization (see `sweep`).
+    `exchange` requires a Hamiltonian that conserves the magnetization. For
+    `spin_model` this means hx = 0 and Jx = Jy on every bond. Otherwise the
+    result is silently wrong.
     `diag_shift` is a number or a schedule, a function of the step such as
     `optax.exponential_decay(1e-2, n_steps, 1e-5)`.
     Raises FloatingPointError when the energy or the parameters stop being finite.
@@ -139,6 +143,9 @@ def measure(model, local_energy, sigmas, key, *, n_batches=20, n_sweeps=2, excha
     With `exchange` the magnetization is fixed, and <X> is exactly zero in such a
     sector: "x" is 0.0. The estimator is not used, because it flips one spin and
     so leaves the sector on which the wave function was optimized.
+    `exchange` requires a Hamiltonian that conserves the magnetization. For
+    `spin_model` this means hx = 0 and Jx = Jy on every bond. Otherwise the
+    result is silently wrong.
     """
     energies, zz, x = [], [], []
     for k in jax.random.split(key, n_batches):
