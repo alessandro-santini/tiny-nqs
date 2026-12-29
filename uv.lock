@@ -1737,6 +1737,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "freefermions" },
+    { name = "matplotlib" },
     { name = "pre-commit" },
     { name = "pytest" },
     { name = "ruff" },
@@ -1756,6 +1757,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "freefermions" },
+    { name = "matplotlib" },
     { name = "pre-commit" },
     { name = "pytest" },
     { name = "ruff" },
